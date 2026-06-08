@@ -1,0 +1,33 @@
+project:
+  type: website
+  render:
+    - "*.qmd"
+    - "posts/**"
+    - "!archive/**"
+
+website:
+  title: "Boundary Logic: Explaining ML Decisions"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: posts
+        text: Articles
+
+format:
+  html:
+    css: styles.css
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: false
+
+bibliography: export.bib
+csl: harvard-cite-them-right.csl
+lang: en-GB
+
+execute:
+  echo: false
+  warning: false
+  message: false
+  freeze: auto

@@ -1,0 +1,863 @@
+---
+title: "xAI: Interpretability of Machine Learning Models – A Counterfactual Approach"
+author: "AI Rowan"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: false
+    css: styles.css
+bibliography: export.bib
+csl: harvard-cite-them-right.csl
+lang: en-GB
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+# Introduction
+
+Machine learning (ML) models are increasingly used in high-stakes decision-making contexts such as credit approval, medical diagnosis, and insurance underwriting. Yet many of these models are regarded as black boxes, meaning that their internal logic cannot easily be understood or communicated. As a result, model interpretability has become a central concern in modern data science and applied statistics, especially in domains where transparency, accountability, and fairness are required.
+
+Interpretability can be broadly defined as the degree to which a human can understand the cause of a decision (Miller, 2019). More specifically, it involves either *algorithmic transparency*, or the ability to explain *why* a particular decision was made for a specific case. Algorithmic transparency provides understanding of how the model functions internally at a global level. Answering *why* provides understanding at a local level.
+
+This study focuses on developing and applying a counterfactual-based interpretability framework that provides both global and local insights into model behaviour. Counterfactual explanations offer an intuitive means of communication: they describe how a prediction would change if the input variables were different. This answers practical questions such as “What must change for my loan to be approved?” or “Which feature differences make one flower type distinct from another?” [@Wachter2017].
+
+# What is an Interpretation?
+
+An interpretation method provides a means to understand how and why a model produces its predictions. In this framework, interpretation is achieved through the identification of counterfactual values for each observation. These counterfactuals allow the analyst to infer which changes in feature values would alter the model’s prediction outcome.
+
+More generally, before deciding on which questions to answer, the goal of any interpretation must be agreed on. Potential goals include improving *trust* and *confidence* in prediction, since prediction accuracy alone will not provide this.
+
+Leo Breiman, in his paper "Statistical Modeling: The Two Cultures" [@Breiman2001b], states that it is incorrect to frame the goal of a statistical analysis or the question of which model to use as a choice between accuracy and interpretability. . This is because interpretability can get in the way of accurate information and without an accurate model, the conclusions about the relationship between the response and predictor are not reliable. This refers to the Rashomon effect, where different models results in different interpretations of the underlying data process even if their prediction accuracy is the same. D.R Cox, in his reply to Breiman, emphasised that "the absolutely crucial issue in serious mainstream statistics is the choice of a model that will translate key subject-matter questions into a form for analysis and interpretation." Therefore, it is "better a have a rough answer to the right question than an exact answer to the wrong question, an aphorism, due perhaps to Lord Kelvin."
+
+Based on the view of D.R.Cox, the goal of any interpretation should include *causality* and *informativeness*, with the model and its interpretations serving as way to enable researchers to uncover new ways in which different variables interact and their impact on real-world problems, allowing the transfer of novel knowledge to human decision-makers.
+
+Based on these goals, interpretability can be considered on two complementary levels:
+
+## Global interpretability
+
+These addresses questions such as:
+
+-   Which variables contribute most to the model’s predictive performance?
+-   Which features could be removed without materially degrading accuracy?
+-   Which data points exert disproportionate influence on model calibration?
+-   Does the model behave consistently across the feature space?
+-   Why are certain instances misclassified, and what changes would correct them?
+
+## Local interpretability
+
+This concerns individual predictions and case-level reasoning. It answers questions such as:
+
+-   How much must an input variable change to achieve a different prediction outcome?
+-   Which feature had the greatest contribution to a specific decision?
+-   Which feature change requires the smallest adjustment to alter the model’s prediction?
+
+Together, these perspectives enable both model developers and end-users to understand not only how predictions arise but also what actions could alter them. This provides a bridge between statistical reasoning and actionable insights.
+
+# Transparent and Black-Box Models
+
+Models differ in their inherent interpretability. Transparent models are interpretable by design, meaning their internal structure can be directly examined. As noted by [@Rudin2022], a transparent model is one that follows domain-specific constraints designed to enhance human understanding. A simple example is a single decision tree, which produces easily interpretable if–then rules.
+
+By contrast, black-box models such as deep neural networks, random forests, or ensemble gradient boosting methods lack this direct interpretability. Although they can produce highly accurate predictions, they do so through complex, often non-linear interactions among numerous parameters. This complexity hinders the ability to infer causal relationships or provide explanations that are meaningful to non-technical users.
+
+The opacity of black-box models arises from several factors:
+
+-   **Lack of algorithmic transparency:** The model learns patterns directly from data without predefined rules, and its internal parameters cannot be easily mapped to interpretable effects or to features that will allow humans to understand how the algorithm calculates its outputs.
+-   **High parameterisation:** The number of parameters or design features can range into the thousands, making it impossible to follow how inputs relate to outputs, even if the algorithm's design is understood.
+-   **Feature interactions and non-linearity:** The influence of one variable often depends on others, producing non-smooth decision boundaries where small input changes can yield large prediction changes.
+
+Therefore, the same input value can carry very different meanings depending on the context of other variables. For example, monthly expenses may indicate financial stress for one applicant (where they consume most of the income) but appear negligible for another with high income and a savings buffer. In such cases, interpretability requires methods that can approximate or explain the model’s decision surface locally — hence the use of counterfactuals.
+
+For black-box models, post-hoc interpretation methods are required to give insigth into predictions. These post-hoc methods can be further split into those that are applicable to any model type, and those methods that are tailored for to specific models,
+
+This can be summarised in @fig-ML-interpretations
+
+::: {#fig-ML-interpretations fig-cap="Taxonomy of interpretation methods."}
+![](Images/P1%20flow%20of%20xai.png)
+:::
+
+[@Molnar2020]
+
+# Why Generalised Linear Models Are Considered Interpretable
+
+Generalised Linear Models (GLMs), particularly logistic regression models, are often cited as inherently interpretable due to their simple and transparent mathematical structure. Each coefficient represents a measurable and directional effect on the outcome variable. Specifically:
+
+-   The intercept represents the expected outcome when all predictors are at their mean (or reference) value.
+-   The sign of each coefficient indicates the direction of influence on the response.
+-   The magnitude of a standardised coefficient reflects its relative importance: the larger the coefficient, the smaller the variable change required to affect the prediction.
+-   Hypothesis tests on coefficients (e.g., via (z)-scores) indicate whether each effect is statistically significant.
+
+Because of these properties, GLMs provide algorithmic transparency: one can directly observe how each feature and input value influences the predicted outcome.
+
+However, this interpretability holds under strong assumptions, including linearity and feature independence. When interaction terms or non-linear transformations are added to improve model fit, interpretability diminishes. Moreover, while GLMs explain average effects, they may fail to capture individual variability. Although the impact of each variable is constant across observations, the combination of variable values required for an outcome differs from one individual to another. Consequently, the explanation for how to change an outcome (i.e., the counterfactual) varies from point to point.
+
+# Decision Boundaries and the GLM Framework
+
+In classification settings, a GLM (such as logistic regression) estimates the probability that an observation belongs to a particular class by fitting a sigmoid (logistic) function to the data. A logistic regression model uses the sigmoid function to fit the output of the linear equation to values between 0 and 1.
+
+The model parameters are estimated via maximum likelihood estimation, which minimises the logistic loss (negative log-likelihood).
+
+The sigmoid function can be illustrated in @fig-sigmoid_function:
+
+::: {#fig-sigmoid_function fig-cap="Illustration of Sigmoid function fitting to linear input value" fig-align="center"}
+![](Images/P2%20sigmoid.png)
+:::
+
+Mathematically, the decision boundary corresponds to the set of input combinations satisfying:
+
+$$
+\frac{1}{1 + \exp(-u)} = 0.5
+$$
+
+where
+
+$$
+u = \beta_0 + \beta_1 x_1 + \cdots + \beta_p x_p
+$$
+
+The decision boundary represents the threshold at which the model changes its classification. For example, the combination of input factors equal 0, then the predicted probability equals 0.5. Observations with input values greater than 0 are assigned to class 1 and those below to class 0.
+
+In two dimensions, this boundary is a line; in three dimensions, it becomes a plane; and in higher dimensions, a hyperplane that cannot be visualised. Therefore, although this structure can be visualised for low-dimensional problems, visual interpretability is lost as dimensionality increases. Nevertheless, the concept of a decision boundary remains essential, as it defines the region where the model’s classification switches.
+
+In two dimensions, this can be visualised in @fig-plot-2d-Iris as follows:
+
+```{r 2d-glm-boundary, echo=TRUE}
+#| label: fig-plot-2d-Iris
+#| warning: false
+#| echo: false
+#| fig-alt: |
+#|    2d Iris data
+#| fig-cap: |
+#|    2D Iris logistic regression model
+#|    
+# --- Libraries ---
+if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
+library(plotly)
+
+# --- 1) Prepare data ---------------------------------------------------
+dat <- iris
+dat$Y <- as.integer(dat$Species == "versicolor")
+dat <- dat[, c("Sepal.Width", "Petal.Length", "Y")]
+names(dat) <- c("x1", "x2", "Y")  # x1 = Sepal.Width, x2 = Petal.Length
+dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
+
+# --- 2) Fit logistic regression ---------------------------------------
+fit <- glm(Y ~ x1 + x2, data = dat, family = binomial())
+co  <- coef(fit)
+dat$pred <- predict(fit, newdata = dat, type = "response")
+
+# --- 3) Create grid for the logistic surface --------------------------
+xr <- range(dat$x1); yr <- range(dat$x2)
+xs <- seq(xr[1], xr[2], length.out = 120)
+ys <- seq(yr[1], yr[2], length.out = 120)
+
+Zmat <- outer(ys, xs, function(yv, xv) {
+  1 / (1 + exp(-(co["(Intercept)"] + co["x1"]*xv + co["x2"]*yv)))
+})
+
+# --- 4) Decision boundary line (p = 0.5) ------------------------------
+x_line <- seq(xr[1], xr[2], length.out = 200)
+y_line <- -(co["(Intercept)"] + co["x1"]*x_line) / co["x2"]
+z_line <- rep(0.5, length(x_line))
+keep   <- y_line >= yr[1] & y_line <= yr[2]
+x_line <- x_line[keep]; y_line <- y_line[keep]; z_line <- z_line[keep]
+
+# --- 5) Colours for points (by observed Y) -----------------------------
+cols <- ifelse(dat$pred >= 0.5, "red", "blue")
+
+# --- 6) Build interactive 3D plot -------------------------------------
+p <- plot_ly() |>
+  add_markers(
+    data = dat,
+    x = ~x1, y = ~x2, z = ~Y,
+    color = I(cols),
+    marker = list(size = 4, opacity = 0.85),
+    name = ""
+  ) |>
+  add_surface(
+    x = xs, y = ys, z = Zmat,
+    colorscale = list(c(0, "green"), c(1, "green")),
+    opacity = 0.35,
+    showscale = FALSE,
+    name = "Logistic surface"
+  ) |>
+  add_trace(
+    x = x_line, y = y_line, z = z_line,
+    type = "scatter3d", mode = "lines",
+    line = list(color = "black", width = 5),
+    name = "Decision boundary (p=0.5)"
+  ) |>
+  layout(
+    scene = list(
+      aspectmode = "manual",
+      aspectratio = list(x = 1, y = 1, z = 1),
+      xaxis = list(title = "Sepal.Width"),
+      yaxis = list(title = "Petal.Length"),
+      zaxis = list(title = "Y / Predicted p"),
+      camera = list(eye = list(x = 1.4, y = 1.4, z = 0.8))
+    ),
+   legend = list(orientation = "h", x = 0.2, y = 1.05),
+   showlegend = FALSE
+  )
+
+p
+```
+
+And in three dimensions, this can be visualised in @fig-plot-3d-Iris as follows:
+
+```{r 3d-glm-boundary, echo=TRUE}
+#| label: fig-plot-3d-Iris
+#| warning: false
+#| echo: false
+#| fig-alt: |
+#|    fig of 3d Iris
+#| fig-cap: |
+#|    3D Iris logistic regression model
+
+# --- Libraries ---
+if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
+library(plotly)
+
+# --- 1) Prepare data ---------------------------------------------------
+dat <- iris
+dat$Y <- as.integer(dat$Species == "versicolor")
+
+# Use first 3 features as predictors
+dat <- dat[, c("Sepal.Length", "Sepal.Width", "Petal.Length", "Y")]
+names(dat)[1:3] <- c("x1", "x2", "x3")
+dat[,c(1,2,3)] <- scale(dat[,c(1,2,3)], T, T)
+
+# --- 2) Fit logistic regression ---------------------------------------
+fit <- glm(Y ~ x1 + x2 + x3, data = dat, family = binomial())
+co  <- coef(fit)
+#summary(fit)
+
+# --- 3) Predicted probabilities and classes ----------------------------
+dat$phat  <- predict(fit, type = "response")
+dat$class <- ifelse(dat$phat >= 0.5, 1, 0)
+
+# --- 4) Decision surface p = 0.5 --------------------------------------
+# From b0 + b1*x1 + b2*x2 + b3*x3 = 0 → x3 = -(b0 + b1*x1 + b2*x2)/b3
+xr <- range(dat$x1); yr <- range(dat$x2); zr <- range(dat$x3)
+xs <- seq(xr[1], xr[2], length.out = 120)
+ys <- seq(yr[1], yr[2], length.out = 120)
+
+if (abs(co["x3"]) < 1e-8) stop("x3 coefficient near zero; cannot form plane reliably")
+
+Zmat <- outer(ys, xs, function(yv, xv) {
+  -(co["(Intercept)"] + co["x1"]*xv + co["x2"]*yv) / co["x3"]
+})
+
+# Mask out-of-range values
+Zmat[Zmat < zr[1] | Zmat > zr[2]] <- NA
+
+# --- 5) Colours by predicted class ------------------------------------
+cols <- ifelse(dat$Y == 1, "red", "blue")
+cols <- ifelse(dat$class == 1, "red", "blue")
+
+
+# --- 6) Interactive 3D plot -------------------------------------------
+p <- plot_ly() |>
+  # Points in feature space
+  add_markers(
+    data = dat,
+    x = ~x1, y = ~x2, z = ~x3,
+    color = I(cols),
+    marker = list(size = 4, opacity = 0.85),
+    name = ""
+  ) |>
+  # Decision surface (p=0.5)
+  add_surface(
+    x = xs, y = ys, z = Zmat,
+    colorscale = list(c(0, "green"), c(1, "green")),
+    opacity = 0.35,
+    showscale = FALSE,
+    name = "Decision surface (p=0.5)"
+  ) |>
+  layout(
+    scene = list(
+      aspectmode = "manual",
+      aspectratio = list(x = 1, y = 1, z = 1),  # <- Equal scaling
+      xaxis = list(title = "Sepal.Length"),
+      yaxis = list(title = "Sepal.Width"),
+      zaxis = list(title = "Petal.Length"),
+      camera = list(eye = list(x = 1.4, y = 1.4, z = 0.9))
+    ),
+    legend = list(orientation = "h", x = 0.25, y = 1.05),
+    showlegend = FALSE
+  )
+
+p
+```
+
+> **Note:** A predicted probability (e.g., (0.3)) is not a direct frequency statement about similar cases being in class (1); however, proximity to the boundary often coincides with greater classification uncertainty.
+
+# Counterfactual Explanations and the Decision Boundary
+
+A *counterfactual* represents a nearby instance of an observation that would receive a different prediction outcome. Wachter, Mittelstadt, and Russell (2017) define a counterfactual as “the closest possible world” where the prediction changes. Formally, it is the smallest change to the input feature values required to alter the model’s output to a predefined class.
+
+Geometrically, in a GLM framework, the counterfactual for a given point can be obtained by projecting the data point perpendicularly onto the decision boundary. The projection identifies the closest alternative instance belonging to a different class.
+
+One of the reasons why it is difficult to explain how more complex models of *f(X)* makes predictions is because the model does not always explicitly provide a way to understand the subregions of the decision surface and the shape of the decision boundary surrounding each region.
+
+In a situation where the decision boundary is non-linear or composed of multiple disjoint surfaces, the decision boundary consists of various local decision boundary sets. Each set is jointed by a continuous set of value each consisting of the same decision boundary value
+
+In this situation the projection becomes non-unique, and several counterfactuals may exist.
+
+This can be visualized in @fig-decision-boundary below:
+
+::: {#fig-decision-boundary fig-cap="Decision boundary showing class separation"}
+![](Images/P3%20LDB.png)
+:::
+
+::: callout-note
+**Local Decision Boundary**
+
+The nearest decision boundary is measured in euclidean distance on the two dimensional plane represented. If the local decision boundary encloses a region but contains no data points, it may indicate an artifact from the model fitting proces and should be removed from consideration when estimating counterfactuals.
+:::
+
+Counterfactual explanations therefore serve two key interpretative purposes:
+
+1.  They illustrate how close a current observation is to a decision boundary, providing insight into model robustness and potential overfitting.
+2.  They highlight which feature changes would move the observation across the boundary, thereby identifying actionable levers for changing outcomes.
+
+Furthermore, by combining counterfactual reasoning with attribution methods such as Shapley values, one can quantify *why* a particular feature was responsible for the prediction, providing both direction and magnitude of influence at the individual level.
+
+# Searching the Multidimensional Space for Decision Boundaries and Counterfactuals
+
+Identifying counterfactuals requires exploring the multidimensional feature space to locate the point(s) that yield an alternative prediction outcome. The goal is to find the nearest data point, under a chosen distance metric, that belongs to a different prediction class—i.e., an optimisation problem: minimise the distance to an instance satisfying the class-change constraint.
+
+Several approaches exist, differing in computational cost, precision, and applicability across model types.
+
+## Analytic solutions
+
+For models such as GLMs, the counterfactual can be derived analytically. Because the decision boundary is a hyperplane, the closest counterfactual corresponds to the orthogonal projection of the observation onto that plane. This provides an exact, closed-form solution that is efficient and reproducible. However, this analytic approach requires an explicit, differentiable decision function, which excludes many modern machine-learning models.
+
+## Grid search
+
+A conceptually simple alternative is grid search, where the algorithm evaluates predictions on a predefined grid of feature values. A counterfactual is the grid point with the smallest distance to the original observation that yields a different class. While tractable when one or two features vary, this becomes exponentially more demanding as dimensionality increases. If each of $p$ features is discretised into $m_i$ grid points, the number of candidates grows to $\prod_{i=1}^{p} m_i$
+
+## Heuristic search
+
+To overcome the curse of dimensionality, heuristic optimisation—e.g., gradient-based updates, genetic algorithms, or random search—can be employed. These methods iteratively approximate a counterfactual by navigating the feature space via a distance or loss function. They are typically faster than exhaustive search but have drawbacks: no guarantee of finding the *closest* counterfactual, stochastic variability across runs, and sensitivity to hyper-parameters and initialisation. When counterfactual outcomes vary across repeated searches the inconsistency can erode confidence in the explanation and reduce its interpretive value.
+
+**Choice of method**
+
+In practice, the choice of method is a trade off between computational efficiency against explanatory precision. Analytic methods are ideal where available; grid-based searches suit low-dimensional or constrained settings; heuristics scale to complex models but may yield non-unique, variable or approximate results.
+
+When evaluating and comparing different counterfactual generation methods, the following metrics should be considered:
+
+-   Distance to counterfactual: The distance measure must be specified and then minimized.
+-   Calculation time: The method must be efficient at finding the nearest counterfactual.
+-   Coverage: It must be able to find counterfactuals for any data point.
+-   Redundancy: It must be able to find scarce solutions that ignores changes to redundant variable.
+-   Stability: Each run of the calculation method must produce the same or a similar counterfactual.
+
+# The purpose of visualising the Decision-Boundary {#sec-2var_visualise}
+
+Visualising decision boundaries in two dimensions provide a powerful way to achieve algorithmic transparency. By mapping regions of the feature space where predictions differ, such visualisations reveal how the model distinguishes between classes and whether it behaves sensibly across data regions.
+
+An example of the decision boundaries of a logistic function fitted to the two variable Iris data, similar to @fig-plot-2d-Iris, is shown in @fig-plot-iris-db. The decision boundary can be identified either through an analytical solution of the hyperplane or through a grid search of the plot for the combinations of values that represents the 0.5 prediction probability.
+
+```{r}
+#| label: fig-plot-iris-db
+#| warning: false
+#| echo: false
+#| fig-alt: |
+#|    2d Iris data db
+#| fig-cap: |
+#|    2D Iris logistic regression model decision boundary
+
+
+# --- Libraries ---
+if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
+library(plotly)
+
+# --- 1) Prepare data ---------------------------------------------------
+dat <- iris
+dat$Y <- as.integer(dat$Species == "versicolor")
+dat <- dat[, c("Petal.Length","Sepal.Width", "Y")]
+names(dat) <- c("x1", "x2", "Y")
+
+# --- 2) Fit logistic regression ---------------------------------------
+fit <- glm(Y ~ x1 + x2, data = dat, family = binomial())
+co  <- coef(fit)
+
+# --- 3) Create a fine grid of x1, x2 values to predict probabilities ---
+xr <- range(dat$x1); yr <- range(dat$x2)
+grid <- expand.grid(
+  x1 = seq(xr[1], xr[2], length.out = 200),
+  x2 = seq(yr[1], yr[2], length.out = 200)
+)
+grid$pred <- predict(fit, newdata = grid, type = "response")
+
+# --- 4) Decision boundary: p = 0.5 ------------------------------------
+# Solve for x2 = -(b0 + b1*x1)/b2
+x_line <- seq(xr[1], xr[2], length.out = 400)
+y_line <- -(co["(Intercept)"] + co["x1"]*x_line) / co["x2"]
+keep <- y_line >= yr[1] & y_line <= yr[2]
+x_line <- x_line[keep]; y_line <- y_line[keep]
+
+# --- 5) Colour points by predicted class -------------------------------
+dat$pred <- predict(fit, type = "response")
+dat$class <- ifelse(dat$pred >= 0.5, 1, 0)
+cols <- ifelse(dat$class == 1, "red", "blue")
+
+# --- 6) Plotly 2D interactive figure -----------------------------------
+p <- plot_ly() |>
+  # Coloured background surface for predicted probabilities
+  # add_trace(
+  #   data = grid,
+  #   x = ~x1, y = ~x2, z = ~pred,
+  #   type = "contour",
+  #   colorscale = list(
+  #     c(0, "rgba(0,0,255,0.3)"),
+  #     c(1, "rgba(255,0,0,0.3)")
+  #   ),
+  #   contours = list(showlabels = FALSE),
+  #   showscale = FALSE,
+  #   hoverinfo = "none",
+  #   name = "Predicted p"
+  # ) |>
+  # Decision boundary (p = 0.5)
+  add_trace(
+    x = x_line, y = y_line,
+    type = "scatter", mode = "lines",
+    line = list(color = "black", width = 3),
+    name = "Decision boundary (p = 0.5)"
+  ) |>
+  # Data points
+  add_markers(
+    data = dat,
+    x = ~x1, y = ~x2,
+    color = I(cols),
+    marker = list(size = 6, line = list(width = 0.5, color = "black")),
+    name = "Data points"
+  ) |>
+  layout(
+    title = list(text = ""),
+    xaxis = list(title = "Petal.Length"),
+    yaxis = list(title = "Sepal.Width"),
+    showlegend = FALSE
+  )
+
+p
+
+```
+
+The summary statistics of the logistic model based on the standarised data is shown below.
+
+```{r}
+# --- 1) Prepare data ---------------------------------------------------
+dat <- iris
+dat$Y <- as.integer(dat$Species == "versicolor")
+dat <- dat[, c("Petal.Length","Sepal.Width", "Y")]
+
+dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
+# --- 2) Fit logistic regression ---------------------------------------
+
+fit <- glm(Y ~ Petal.Length + Sepal.Width, data = dat, family = binomial())
+
+summary(fit)
+```
+
+The summary statistics indicate the following:
+
+-   The negative coefficient value for Sepal.Width indicates that a decrease in variable value is required to change the prediction to class 1.
+
+-   The coefficient value for Sepal.Width is also the largest, which indicates the a smaller change is required to change the prediction outcome.
+
+-   The only significant variable Pr(\>=) \< 0.05 is Sepal.Width.
+
+These results are consistent with the visual interpretation.
+
+This indicates that the the fastest way to cross the decision boundary is a movement up or down the Sepal.Width (Y) axis and reduction in the Sepal.Width will result in the class 0 data points (blue) being classified as class 1 (red). The slope of the decision boundary relative to the data points indicate that the Pedal.Length does not contribute significantly to the prediction outcome. If this variable was removed, the prediction accuracy using only Sepal.Width would be similar.
+
+This simple analysis indicates that the two-dimensional representation can help provide algorithmic transparency of the underlying model without the need for model summary statistics.
+
+::: callout-note
+**2d Decision Boundary - for different MLM models**
+
+[@Hastie2009]
+
+Add iris data in 2d
+:::
+
+# Biplot representation of the data
+
+Biplots can be understood as a type of multi-dimensional scaling (MDS) and are a means of giving an optimal (in a least squares sense) two-dimensional representation of the multi-dimensional dataset $X : n \times p$ . This enables the Euclidean distances between points in the two-dimensional space to reflect the similarity of their values in the original high-dimensional space. Points with more similar multi-dimensional values appear closer together on the biplot.
+
+Biplots extend MDS by representing the variables of $X$ as axes within the same two-dimensional space. This allows the approximate values of each data point in each dimension to be inferred by projecting the points onto these axes. The term *‘bi’* in *biplot* thus refers to the simultaneous representation of both the observations (data points) and the variables (as calibrated axes).
+
+The construction of biplots are explained in more detail in [@leRoux2013]. In summary, the basis is the *singular value decomposition* (SVD) of the centered data matrix into $U \Sigma V^\top$ , where $V$ is referred to as the matrix of right singular vectors, or the *projection matrix*.
+
+The variable matrix $V$ is projected onto the two-dimensional plane using the first to columns, with the resulting matrix indicated as $V_2$. The first two columns of $XV_2$ provide the coordinates of the data points on the biplot plane. The two coordinates in the $j$'th row in $V_2$ give the direction and endpoints of the $j$'th biplot variable axes, represented as vectors from the origin.
+
+Using the notation introduced above, the projection of any data point $x$ on the two-dimensional biplot plane, is given by $z' = x' V_2$. The projected two-dimensional coordinate can also be converted back to the original $p$-dimensional value with $\hat{x}'= z' V_2'$ .
+
+Since some of the information is lost when reducing the number of principal components to two, in general $\hat{x}' \neq x'$. The amount of information lost reflects the distance between the data point in the original dimension space and the biplot dimension space.
+
+The variable axes can be calibrated and markers added to allow the estimation of a variable value by orthogonally projecting the data point onto the corresponding axis and interpolating between the nearest two calibration markers. This is equivalent to reading values from the Cartesian axes in ordinary scatter plots.
+
+The decision boundary 
+
+Using this introduction, a three-dimensional biplot of the three variable Iris data shown in @fig-plot-3d-Iris is shown in @fig-plot-3d-PCA-Iris below.
+
+```{r 3d-PCA-glm-boundary, echo=TRUE}
+#| label: fig-plot-3d-PCA-Iris
+#| warning: false
+#| echo: false
+#| fig-alt: |
+#|    3d PCA Iris data
+#| fig-cap: |
+#|    3D PCA Iris data logistic regression model
+#|    
+# ==============================================================
+# 1) Libraries
+# ==============================================================
+
+{
+if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
+if (!requireNamespace("reshape2", quietly = TRUE)) install.packages("reshape2")
+library(plotly)
+library(reshape2)
+}
+# ==============================================================
+# 2) Prepare iris data
+# ==============================================================
+{
+X <- iris[, 1:3]   # Sepal.Length, Sepal.Width, Petal.Length
+names(X) <- c("x1","x2","x3")
+Y <- as.integer(iris$Species == "versicolor")
+
+df <- data.frame(X, Y)
+
+## split data into test and train
+{
+  set.seed(121)
+  train_idx <- sample(nrow(X), 4/5* nrow(X))
+  train_data <- df[train_idx, ] #train
+  test_data <- df[-train_idx, ] #test: data to be explained
+}
+
+}
+# ==============================================================
+# 3) Logistic regression in original feature space
+# ==============================================================
+{
+  # fit model to train data
+fit <- glm(Y ~ x1 + x2 + x3, data = df, family = binomial())
+b <- coef(fit)
+
+# normal vector in ORIGINAL feature space
+n_orig <- c(b["x1"], b["x2"], b["x3"])
+}
+# ==============================================================
+# 4) PCA on standardised data
+# ==============================================================
+
+{
+  # PCA parameters with train data
+center <- apply(X[train_idx, ], 2, "mean")
+scalev <- apply(X[train_idx, ], 2, "sd")
+x_mean <- colMeans(X[train_idx, ])
+
+svdx <- svd(scale(X[train_idx, ]))
+V3 <- svdx$v[, 1:3]   # PCA loading vectors
+
+# apply to test data
+X.st <- scale(X, center = center, scale = scalev) # [-train_idx, ]
+Y <- Y #[-train_idx]
+
+# PCA scores (data points in PCA space)
+Z <- as.data.frame(X.st %*% V3)
+names(Z) <- c("PC1","PC2","PC3")
+
+
+# ==============================================================
+# NEW: colour points by predicted class instead of true species
+# ==============================================================
+
+#Z$col <- ifelse(Y == 1, "red", "blue")
+
+# Predicted probabilities from logistic regression
+phat <- predict(fit, type = "response", newdata = X)
+
+# Predicted class: 1 = versicolor, 0 = not-versicolor
+pred_class <- ifelse(phat >= 0.5 , 1, 0)
+
+# Create logical colour vector
+Z$col <- ifelse(pred_class == 1, "red", "blue")
+
+# Z$col <- ifelse(pred_class == 1 & Y == 1, "red",
+#           ifelse(pred_class == 0 & Y == 0, "blue",
+#           ifelse(pred_class == 0 & Y == 1, "orange","purple")))
+                       
+# Optional: if you want a legend label for debugging
+# table(True = Y, Predicted = pred_class)
+}
+# ==============================================================
+# 5) BETTER ANCHOR POINT:
+#    Orthogonal projection of the mean X onto the logistic hyperplane
+# ==============================================================
+{
+# signed distance from mean to plane
+dist_to_plane <- (b[1] + sum(n_orig * x_mean)) / sum(n_orig^2)
+
+# shadow of the mean onto the plane
+x0_orig <- x_mean - dist_to_plane * n_orig
+}
+# ==============================================================
+# 6) Transform hyperplane normal and anchor point into PCA space
+# ==============================================================
+{
+# transform normal vector
+n_pca <- as.numeric(t(V3) %*% n_orig)
+
+# transform anchor point into PCA coordinates
+x0_st <- (x0_orig - center) / scalev
+Z0 <- as.numeric(x0_st %*% V3)
+
+PC10 <- Z0[1]
+PC20 <- Z0[2]
+PC30 <- Z0[3]
+}
+# ==============================================================
+# 7) Build PC1 × PC2 grid and solve for PC3 analytically
+# ==============================================================
+{
+PC1_seq <- seq(min(Z$PC1), max(Z$PC1), length.out = 80)
+PC2_seq <- seq(min(Z$PC2), max(Z$PC2), length.out = 80)
+
+grid <- expand.grid(PC1 = PC1_seq, PC2 = PC2_seq)
+
+n1 <- n_pca[1]
+n2 <- n_pca[2]
+n3 <- n_pca[3]
+
+# Analytic PCA-space hyperplane equation:
+# n1*(PC1-PC1_0) + n2*(PC2-PC2_0) + n3*(PC3-PC3_0) = 0
+# Solve for PC3:
+grid$PC3 <- PC30 - (n1*(grid$PC1 - PC10) + n2*(grid$PC2 - PC20)) / n3
+
+# reshape into matrix for add_surface()
+surf_mat <- acast(grid, PC2 ~ PC1, value.var = "PC3")
+
+# PCA bounding box
+PC1_rng <- range(Z$PC1)
+PC2_rng <- range(Z$PC2)
+PC3_rng <- range(Z$PC3*1.5)
+
+}
+# ==============================================================
+# 8) Intersection curve: hyperplane ∩ (PC3 = 0) plane
+# ==============================================================
+{
+# PC1 range where PC2 is valid
+PC1_line <- seq(min(Z$PC1), max(Z$PC1), length.out = 200)
+
+# Compute PC2 on the intersection line
+PC2_line <- PC20 + (n3*PC30 - n1*(PC1_line - PC10)) / n2
+
+# Keep only values within PCA bounding box
+valid <- PC2_line >= min(Z$PC2) & PC2_line <= max(Z$PC2)
+
+PC1_line <- PC1_line[valid]
+PC2_line <- PC2_line[valid]
+PC3_line <- rep(0, length(PC1_line))
+}
+
+# ==============================================================
+# 9) Build PCA biplot with analytic hyperplane
+# ==============================================================
+{
+#Z <- Z[-train_idx, ]
+  
+p <- plot_ly()
+# PCA data points
+p <- p |> add_markers(
+  data = Z,
+  x = ~PC1, y = ~PC2, z = ~PC3,
+  marker = list(size = 5, color = Z$col, opacity = 0.8),
+  showlegend = FALSE
+)
+
+# PCA variable axes
+vars <- colnames(iris[, 1:3])
+for (i in 1:3) {
+  p <- p |> add_trace(
+    x = c(0, V3[i,1]),
+    y = c(0, V3[i,2]),
+    z = c(0, V3[i,3]),
+    type = "scatter3d",
+    mode = "lines+text",
+    text = c("", vars[i]),
+    textposition = "top center",
+    line = list(color = "#5E88FC", width = 5, dash = "dashed"),
+    marker = list(color = 0),
+    showlegend = FALSE
+  )
+}
+
+# Add smooth hyperplane surface
+p <- p |> add_surface(
+  x = PC1_seq,
+  y = PC2_seq,
+  z = surf_mat,
+  opacity = 0.35,
+  showscale = FALSE,
+  colorscale = list(c(0, "green"), c(1, "green")),
+  name = "Decision Hyperplane",
+  showlegend = FALSE
+)
+
+# Layout
+p <- p |> layout(
+  title = "",
+  scene = list(
+    xaxis = list(title="PC1", range=PC1_rng),
+    yaxis = list(title="PC2", range=PC2_rng),
+    zaxis = list(title="PC3", range=PC3_rng),
+    camera = list(eye = list(x = 6.4, y = 6.4, z = 6.9)),
+    aspectmode = "manual",
+    aspectratio = list(
+      x = diff(PC1_rng),
+      y = diff(PC2_rng),
+      z = diff(PC3_rng)
+    )
+  )
+  
+)
+
+# Add the intersection curve to the plot
+p <- p |> add_trace(
+  x = PC1_line,
+  y = PC2_line,
+  z = PC3_line,
+  type = "scatter3d",
+  mode = "lines",
+  line = list(color = "black", width = 6),
+  name = "Hyperplane ∩ PC3=0",
+  showlegend = FALSE
+)
+
+}
+
+p
+
+
+```
+
+Here the x, y and z-axes now refer to the three principal components. The original variable axes Sepal.Length, Sepal.Width and Petal.Length are decomposed into three orto-normal vectors. The green decision boundary still separates the two prediction classes, indicated by red and blue data points.
+
+However, when reducing the three-variable data to a two-dimensional biplot by removing the PC3 axes (or viewing the plot from above), some information is lost. The decision boundary is now indicated by a black line. However, when viewed from above, some red data points now fall in the blue data points side of the line, and visa-versa. This reflects situations where $\hat{x} \neq x$ results in $f(\hat{x}) \neq f(x)$, resulting in a different classification for the data point.
+
+The two-dimensional biplot and the decision boundary can now be interpreted to provide algorithmic transparency.
+
+# Algorithmic Transparency using the biplot visualisation of the data
+
+The biplot provides a two-dimensional linear approximation of the multivariate data, showing the relative positions of both data points and variables. This is an extension of the insights provided by the two-variable plot discussed in @sec-2var_visualise.
+
+**Contribution to Algorithmic Transparency**
+
+The interaction between variable axes, data points, decision boundaries, and counterfactual distances provides interpretable insight into model behaviour. Even for complex or black-box models, the biplot clarifies:
+
+-   which variables drive local decisions and how the model responds to changes in feature values
+
+-   if the data is reliable and does not cause any distortions in the model fititing process.
+
+-   the underlying model design, how this impacts the shape of the decision boundary and whether it is suitable given the distribution of the data and prediction classes.
+
+This visual synthesis offers meaningful algorithmic transparency, enabling deeper understanding of how predictions are formed. More specifically, interpreting the data, variables and decision boundary on the biplot helps with the following:
+
+**Biplot Structure and Multivariate Representation**
+
+-   Sampling grid points directly from the biplot surface produces values that approximate the multivariate distribution of the original dataset.
+
+-   The grip points also allow the identification of prediction values that approximate the decision boundary value (0.5 in this case). These grid points then create contour lines that approximate the distribution 
+
+As a result, the approximated decision boundaru and movements required to reach a counterfactual values naturally reflect the underlying distributional structure, ensuring that the counterfactuals represent plausible and data-consistent changes.
+
+**Variable Axes and Directional Sensitivity**
+
+-   Movement along a variable axis increases or decreases that variable’s projected value.
+
+-   Movement orthogonal to a variable axis produces little or no change in that variable.
+
+Variables whose axes are perpendicular to the local decision boundary must undergo larger changes for a classification shift, making them more influential. Variables with axes parallel to the boundary require smaller adjustments and contribute less to the local classification decision.
+
+The Variable-axis structure also highlights redundant or correlated variables, indicating variables that can potentially be removed while retaining the overall prediction accuarcy of the model while improving its interpretability.
+
+In the Iris example, the Sepal.Width variable is almost perpendicular to the decision boundary. Therefore, it is expected to contribute the most to the classification of the data points. This variable also increases away from the decision boudary. Therefore, a reduction in the Sepal.Width will increase the probability of the data point being classified in class 1 (as a red data point). This is consistent with the summary statistics of the GLM model shown below.
+
+```{r 3d-glm-fit, echo=TRUE}
+# --- 1) Prepare data ---------------------------------------------------
+dat <- iris
+dat$Y <- as.integer(dat$Species == "versicolor")
+dat <- dat[, c("Petal.Length","Sepal.Width","Sepal.Length", "Y")]
+
+dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
+# --- 2) Fit logistic regression ---------------------------------------
+
+fit <- glm(Y ~ Petal.Length + Sepal.Width + Sepal.Length, data = dat, family = binomial())
+
+summary(fit)
+```
+
+
+**Outliers, OOD Detection, and Data Quality**
+
+-   Points far from the biplot centre or aligned unusually along variable axes may represent outliers or out-of-distribution (OOD) samples.
+
+-   Outlier patterns along specific variable directions can help detect data issues or model weaknesses.
+
+Removing OOD points prior to model fitting can improve overall predictive accuracy and stability.
+
+**Decision Boundary Shape and Counterfactual Distances**
+
+-   Short average distances between data points and boundaries may indicate a model that is highly sensitive to small input perturbations.
+
+-   Highly convoluted boundaries or boundary regions with no training data, suggesting the model is memorising rather than generalising.
+
+The biplot reveals the shape and complexity of local decision boundaries, providing insight into the model’s decision surface, and may signal overfitting, poor generalisation, or vulnerability to adversarial attacks.
+
+In the Iris example, the linear boundary created by the GLM model cannot accurate separate both the virginica and the setosa flower types from the versicolor type selected as the target variable. This is because the impact of the Sepal.Length and Petal.Length on the flower type is not monotone increasing. Therefore the GLM model generalises poorly.
+
+To allow for the impact of these two features correctly, other model designs should be tested by visualising their decision boundaries.
+
+**Understanding the nature of the underlying mechanism**
+
+Two models with similar prediction accuracy will produce different conclusions on the reason for the predictions and different pictures of the nature of the underlying mechanism producing the outcomes. Choosing a model purely on prediction accuracy may result in a model that in practice does not provide informative or causality, and in turn reduce the trust in whether the model is reliable.
+
+The application of the biplot visualisations and resulting global and local interpretations generated by the counterfactuals should therefore serve as a way selecting between different models - not their prediction accuracy - but on their ability to accurately capture the nature of the interaction between the input variables and outcomes.
+
+Through this approach, interpretability becomes not merely a diagnostic exercise but a means to connect model behaviour with human reasoning. In doing so, it bridges the gap between statistical transparency and user-centred explanation, aligning predictive accuracy with comprehensibility.
+
+**Improvements to the PCA biplot**
+
+In addition, the visualisation support the identification of counterfactuals of any data point via a search of the nearest position on the decision boundary. However, before this is done, two shortfalls in the PCA biplot needs to be addressed.
+
+
+# Improvements to the PCA biplot
+
+
+expand with rotation, CVA, show example of another fx 2d model with 4 colours, then move to chapter 10.
+
+
+
+
+
+Following these changes, the next steps are to use the visualisation to generate counterfactual values. The counterfactuals will then allow the generation of both global and local interpretations for any type of machine learning model.
+
+# Generation of Counterfactual values
+
+xxx
+
+# Global interpretation models
+
+dtb plot
+
+------------------------------------------------------------------------

@@ -1,0 +1,18 @@
+---
+title: "Boundary Logic"
+listing:
+  contents: posts
+  sort: "date desc"
+  type: default
+page-layout: full
+---
+
+This blog explains the theory behind **Boundary Logic**, a PhD methodology
+for post-hoc interpretability of binary classification models. It projects a
+classifier's decision problem into a two-dimensional biplot, in which the
+decision boundary can be approximated, drawn, and inspected geometrically —
+and from which counterfactual explanations can be computed for both global
+(population-level) and local (single-observation) interpretation.
+
+Articles below walk through the methodology, worked examples, and the
+reasoning behind each design choice.
