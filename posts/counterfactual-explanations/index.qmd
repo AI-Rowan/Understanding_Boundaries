@@ -29,19 +29,19 @@ Based on these goals, interpretability can be considered on two complementary le
 
 These addresses questions such as:
 
--   Which variables contribute most to the model’s predictive performance?
--   Which features could be removed without materially degrading accuracy?
--   Which data points exert disproportionate influence on model calibration?
--   Does the model behave consistently across the feature space?
--   Why are certain instances misclassified, and what changes would correct them?
+- Which variables contribute most to the model’s predictive performance?
+- Which features could be removed without materially degrading accuracy?
+- Which data points exert disproportionate influence on model calibration?
+- Does the model behave consistently across the feature space?
+- Why are certain instances misclassified, and what changes would correct them?
 
 ## Local interpretability
 
 This concerns individual predictions and case-level reasoning. It answers questions such as:
 
--   How much must an input variable change to achieve a different prediction outcome?
--   Which feature had the greatest contribution to a specific decision?
--   Which feature change requires the smallest adjustment to alter the model’s prediction?
+- How much must an input variable change to achieve a different prediction outcome?
+- Which feature had the greatest contribution to a specific decision?
+- Which feature change requires the smallest adjustment to alter the model’s prediction?
 
 Together, these perspectives enable both model developers and end-users to understand not only how predictions arise but also what actions could alter them. This provides a bridge between statistical reasoning and actionable insights.
 
@@ -53,9 +53,9 @@ By contrast, black-box models such as deep neural networks, random forests, or e
 
 The opacity of black-box models arises from several factors:
 
--   **Lack of algorithmic transparency:** The model learns patterns directly from data without predefined rules, and its internal parameters cannot be easily mapped to interpretable effects or to features that will allow humans to understand how the algorithm calculates its outputs.
--   **High parameterisation:** The number of parameters or design features can range into the thousands, making it impossible to follow how inputs relate to outputs, even if the algorithm's design is understood.
--   **Feature interactions and non-linearity:** The influence of one variable often depends on others, producing non-smooth decision boundaries where small input changes can yield large prediction changes.
+- **Lack of algorithmic transparency:** The model learns patterns directly from data without predefined rules, and its internal parameters cannot be easily mapped to interpretable effects or to features that will allow humans to understand how the algorithm calculates its outputs.
+- **High parameterisation:** The number of parameters or design features can range into the thousands, making it impossible to follow how inputs relate to outputs, even if the algorithm's design is understood.
+- **Feature interactions and non-linearity:** The influence of one variable often depends on others, producing non-smooth decision boundaries where small input changes can yield large prediction changes.
 
 Therefore, the same input value can carry very different meanings depending on the context of other variables. For example, monthly expenses may indicate financial stress for one applicant (where they consume most of the income) but appear negligible for another with high income and a savings buffer. In such cases, interpretability requires methods that can approximate or explain the model’s decision surface locally — hence the use of counterfactuals.
 
@@ -73,10 +73,10 @@ This can be summarised in @fig-ML-interpretations
 
 Generalised Linear Models (GLMs), particularly logistic regression models, are often cited as inherently interpretable due to their simple and transparent mathematical structure. Each coefficient represents a measurable and directional effect on the outcome variable. Specifically:
 
--   The intercept represents the expected outcome when all predictors are at their mean (or reference) value.
--   The sign of each coefficient indicates the direction of influence on the response.
--   The magnitude of a standardised coefficient reflects its relative importance: the larger the coefficient, the smaller the variable change required to affect the prediction.
--   Hypothesis tests on coefficients (e.g., via (z)-scores) indicate whether each effect is statistically significant.
+- The intercept represents the expected outcome when all predictors are at their mean (or reference) value.
+- The sign of each coefficient indicates the direction of influence on the response.
+- The magnitude of a standardised coefficient reflects its relative importance: the larger the coefficient, the smaller the variable change required to affect the prediction.
+- Hypothesis tests on coefficients (e.g., via (z)-scores) indicate whether each effect is statistically significant.
 
 Because of these properties, GLMs provide algorithmic transparency: one can directly observe how each feature and input value influences the predicted outcome.
 
@@ -98,15 +98,11 @@ In practice, the GLM model creates a decision boundary, with represents the thre
 
 Mathematically, the decision boundary corresponds to the set of input combinations satisfying:
 
-$$
-\frac{1}{1 + \exp(-u)} = 0.5
-$$
+$$\frac{1}{1 + \exp(-u)} = 0.5$$
 
 where
 
-$$
-u = \beta_0 + \beta_1 x_1 + \cdots + \beta_p x_p
-$$
+$$u = \beta_0 + \beta_1 x_1 + \cdots + \beta_p x_p$$
 
 If the combination of input factors equal 0, then the predicted probability equals 0.5. Observations with a combined input value greater than 0 are assigned to class 1 and those below to class 0.
 
@@ -114,173 +110,22 @@ In two dimensions, this boundary is a line; in three dimensions, it becomes a pl
 
 In two dimensions, this can be visualised in @fig-plot-2d-Iris as follows:
 
-```{r 2d-glm-boundary, echo=TRUE}
-#| label: fig-plot-2d-Iris
+```{r fig-plot-2d-Iris}
+#| file: ../../R/counterfactual-explanations/fig-plot-2d-Iris.R
 #| warning: false
 #| echo: false
-#| fig-alt: |
-#|    2d Iris data
-#| fig-cap: |
-#|    2D Iris logistic regression model
-#|    
-# --- Libraries ---
-if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
-library(plotly)
-
-# --- 1) Prepare data ---------------------------------------------------
-dat <- iris
-dat$Y <- as.integer(dat$Species == "versicolor")
-dat <- dat[, c("Sepal.Width", "Petal.Length", "Y")]
-names(dat) <- c("x1", "x2", "Y")  # x1 = Sepal.Width, x2 = Petal.Length
-dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
-
-# --- 2) Fit logistic regression ---------------------------------------
-fit <- glm(Y ~ x1 + x2, data = dat, family = binomial())
-co  <- coef(fit)
-dat$pred <- predict(fit, newdata = dat, type = "response")
-
-# --- 3) Create grid for the logistic surface --------------------------
-xr <- range(dat$x1); yr <- range(dat$x2)
-xs <- seq(xr[1], xr[2], length.out = 120)
-ys <- seq(yr[1], yr[2], length.out = 120)
-
-Zmat <- outer(ys, xs, function(yv, xv) {
-  1 / (1 + exp(-(co["(Intercept)"] + co["x1"]*xv + co["x2"]*yv)))
-})
-
-# --- 4) Decision boundary line (p = 0.5) ------------------------------
-x_line <- seq(xr[1], xr[2], length.out = 200)
-y_line <- -(co["(Intercept)"] + co["x1"]*x_line) / co["x2"]
-z_line <- rep(0.5, length(x_line))
-keep   <- y_line >= yr[1] & y_line <= yr[2]
-x_line <- x_line[keep]; y_line <- y_line[keep]; z_line <- z_line[keep]
-
-# --- 5) Colours for points (by observed Y) -----------------------------
-cols <- ifelse(dat$pred >= 0.5, "red", "blue")
-
-# --- 6) Build interactive 3D plot -------------------------------------
-p <- plot_ly() |>
-  add_markers(
-    data = dat,
-    x = ~x1, y = ~x2, z = ~Y,
-    color = I(cols),
-    marker = list(size = 4, opacity = 0.85),
-    name = ""
-  ) |>
-  add_surface(
-    x = xs, y = ys, z = Zmat,
-    colorscale = list(c(0, "green"), c(1, "green")),
-    opacity = 0.35,
-    showscale = FALSE,
-    name = "Logistic surface"
-  ) |>
-  add_trace(
-    x = x_line, y = y_line, z = z_line,
-    type = "scatter3d", mode = "lines",
-    line = list(color = "black", width = 5),
-    name = "Decision boundary (p=0.5)"
-  ) |>
-  layout(
-    scene = list(
-      aspectmode = "manual",
-      aspectratio = list(x = 1, y = 1, z = 1),
-      xaxis = list(title = "Sepal.Width"),
-      yaxis = list(title = "Petal.Length"),
-      zaxis = list(title = "Y / Predicted p"),
-      camera = list(eye = list(x = 1.4, y = 1.4, z = 0.8))
-    ),
-   legend = list(orientation = "h", x = 0.2, y = 1.05),
-   showlegend = FALSE
-  )
-
-p
+#| fig-alt: "2d Iris data"
+#| fig-cap: "2D Iris logistic regression model"
 ```
 
 In three dimensions, this can be visualised in @fig-plot-3d-Iris as follows:
 
-```{r 3d-glm-boundary, echo=TRUE}
-#| label: fig-plot-3d-Iris
+```{r fig-plot-3d-Iris}
+#| file: ../../R/counterfactual-explanations/fig-plot-3d-Iris.R
 #| warning: false
 #| echo: false
-#| fig-alt: |
-#|    fig of 3d Iris
-#| fig-cap: |
-#|    3D Iris logistic regression model
-
-# --- Libraries ---
-if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
-library(plotly)
-
-# --- 1) Prepare data ---------------------------------------------------
-dat <- iris
-dat$Y <- as.integer(dat$Species == "versicolor")
-
-# Use first 3 features as predictors
-dat <- dat[, c("Sepal.Length", "Sepal.Width", "Petal.Length", "Y")]
-names(dat)[1:3] <- c("x1", "x2", "x3")
-dat[,c(1,2,3)] <- scale(dat[,c(1,2,3)], T, T)
-
-# --- 2) Fit logistic regression ---------------------------------------
-fit <- glm(Y ~ x1 + x2 + x3, data = dat, family = binomial())
-co  <- coef(fit)
-#summary(fit)
-
-# --- 3) Predicted probabilities and classes ----------------------------
-dat$phat  <- predict(fit, type = "response")
-dat$class <- ifelse(dat$phat >= 0.5, 1, 0)
-
-# --- 4) Decision surface p = 0.5 --------------------------------------
-# From b0 + b1*x1 + b2*x2 + b3*x3 = 0 → x3 = -(b0 + b1*x1 + b2*x2)/b3
-xr <- range(dat$x1); yr <- range(dat$x2); zr <- range(dat$x3)
-xs <- seq(xr[1], xr[2], length.out = 120)
-ys <- seq(yr[1], yr[2], length.out = 120)
-
-if (abs(co["x3"]) < 1e-8) stop("x3 coefficient near zero; cannot form plane reliably")
-
-Zmat <- outer(ys, xs, function(yv, xv) {
-  -(co["(Intercept)"] + co["x1"]*xv + co["x2"]*yv) / co["x3"]
-})
-
-# Mask out-of-range values
-Zmat[Zmat < zr[1] | Zmat > zr[2]] <- NA
-
-# --- 5) Colours by predicted class ------------------------------------
-cols <- ifelse(dat$Y == 1, "red", "blue")
-cols <- ifelse(dat$class == 1, "red", "blue")
-
-
-# --- 6) Interactive 3D plot -------------------------------------------
-p <- plot_ly() |>
-  # Points in feature space
-  add_markers(
-    data = dat,
-    x = ~x1, y = ~x2, z = ~x3,
-    color = I(cols),
-    marker = list(size = 4, opacity = 0.85),
-    name = ""
-  ) |>
-  # Decision surface (p=0.5)
-  add_surface(
-    x = xs, y = ys, z = Zmat,
-    colorscale = list(c(0, "green"), c(1, "green")),
-    opacity = 0.35,
-    showscale = FALSE,
-    name = "Decision surface (p=0.5)"
-  ) |>
-  layout(
-    scene = list(
-      aspectmode = "manual",
-      aspectratio = list(x = 1, y = 1, z = 1),  # <- Equal scaling
-      xaxis = list(title = "Sepal.Length"),
-      yaxis = list(title = "Sepal.Width"),
-      zaxis = list(title = "Petal.Length"),
-      camera = list(eye = list(x = 1.4, y = 1.4, z = 0.9))
-    ),
-    legend = list(orientation = "h", x = 0.25, y = 1.05),
-    showlegend = FALSE
-  )
-
-p
+#| fig-alt: "fig of 3d Iris"
+#| fig-cap: "3D Iris logistic regression model"
 ```
 
 > **Note:** A predicted probability (e.g., (0.3)) is not a direct frequency statement about similar cases being in class (1); however, proximity to the boundary often coincides with greater classification uncertainty.
@@ -293,115 +138,27 @@ An example of the decision boundaries of a logistic function fitted to the two v
 
 x\`The decision boundary can be identified either through an analytical solution of the hyperplane or through a grid search of the plot for the combinations of values that represents the 0.5 prediction probability.
 
-```{r}
-#| label: fig-plot-iris-db
+```{r fig-plot-iris-db}
+#| file: ../../R/counterfactual-explanations/fig-plot-iris-db.R
 #| warning: false
 #| echo: false
-#| fig-alt: |
-#|    2d Iris data db
-#| fig-cap: |
-#|    2D Iris logistic regression model decision boundary
-
-
-# --- Libraries ---
-if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
-library(plotly)
-
-# --- 1) Prepare data ---------------------------------------------------
-dat <- iris
-dat$Y <- as.integer(dat$Species == "versicolor")
-dat <- dat[, c("Petal.Length","Sepal.Width", "Y")]
-names(dat) <- c("x1", "x2", "Y")
-
-# --- 2) Fit logistic regression ---------------------------------------
-fit <- glm(Y ~ x1 + x2, data = dat, family = binomial())
-co  <- coef(fit)
-
-# --- 3) Create a fine grid of x1, x2 values to predict probabilities ---
-xr <- range(dat$x1); yr <- range(dat$x2)
-grid <- expand.grid(
-  x1 = seq(xr[1], xr[2], length.out = 200),
-  x2 = seq(yr[1], yr[2], length.out = 200)
-)
-grid$pred <- predict(fit, newdata = grid, type = "response")
-
-# --- 4) Decision boundary: p = 0.5 ------------------------------------
-# Solve for x2 = -(b0 + b1*x1)/b2
-x_line <- seq(xr[1], xr[2], length.out = 400)
-y_line <- -(co["(Intercept)"] + co["x1"]*x_line) / co["x2"]
-keep <- y_line >= yr[1] & y_line <= yr[2]
-x_line <- x_line[keep]; y_line <- y_line[keep]
-
-# --- 5) Colour points by predicted class -------------------------------
-dat$pred <- predict(fit, type = "response")
-dat$class <- ifelse(dat$pred >= 0.5, 1, 0)
-cols <- ifelse(dat$class == 1, "red", "blue")
-
-# --- 6) Plotly 2D interactive figure -----------------------------------
-p <- plot_ly() |>
-  # Coloured background surface for predicted probabilities
-  # add_trace(
-  #   data = grid,
-  #   x = ~x1, y = ~x2, z = ~pred,
-  #   type = "contour",
-  #   colorscale = list(
-  #     c(0, "rgba(0,0,255,0.3)"),
-  #     c(1, "rgba(255,0,0,0.3)")
-  #   ),
-  #   contours = list(showlabels = FALSE),
-  #   showscale = FALSE,
-  #   hoverinfo = "none",
-  #   name = "Predicted p"
-  # ) |>
-  # Decision boundary (p = 0.5)
-  add_trace(
-    x = x_line, y = y_line,
-    type = "scatter", mode = "lines",
-    line = list(color = "black", width = 3),
-    name = "Decision boundary (p = 0.5)"
-  ) |>
-  # Data points
-  add_markers(
-    data = dat,
-    x = ~x1, y = ~x2,
-    color = I(cols),
-    marker = list(size = 6, line = list(width = 0.5, color = "black")),
-    name = "Data points"
-  ) |>
-  layout(
-    title = list(text = ""),
-    xaxis = list(title = "Petal.Length"),
-    yaxis = list(title = "Sepal.Width"),
-    showlegend = FALSE
-  )
-
-p
-
+#| fig-alt: "2d Iris data db"
+#| fig-cap: "2D Iris logistic regression model decision boundary"
 ```
 
 The summary statistics of the logistic model based on the standarised data is shown below.
 
-```{r}
-# --- 1) Prepare data ---------------------------------------------------
-dat <- iris
-dat$Y <- as.integer(dat$Species == "versicolor")
-dat <- dat[, c("Petal.Length","Sepal.Width", "Y")]
-
-dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
-# --- 2) Fit logistic regression ---------------------------------------
-
-fit <- glm(Y ~ Petal.Length + Sepal.Width, data = dat, family = binomial())
-
-summary(fit)
+```{r glm-2d-summary}
+#| file: ../../R/counterfactual-explanations/glm-2d-summary.R
 ```
 
 The summary statistics indicate the following:
 
--   The negative coefficient value for Sepal.Width indicates that a decrease in variable value is required to change the prediction to class 1.
+- The negative coefficient value for Sepal.Width indicates that a decrease in variable value is required to change the prediction to class 1.
 
--   The coefficient value for Sepal.Width is also the largest, which indicates the a smaller change is required to change the prediction outcome.
+- The coefficient value for Sepal.Width is also the largest, which indicates the a smaller change is required to change the prediction outcome.
 
--   The only significant variable Pr(\>=) \< 0.05 is Sepal.Width.
+- The only significant variable Pr(\>=) \< 0.05 is Sepal.Width.
 
 These results are consistent with the visual interpretation.
 
@@ -443,33 +200,24 @@ The first simplification is to define a decision boundary set $X_{\mathrm{DB}}$.
 
 The decision boundary subsets corresponding to $\hat{g}=0$ and $\hat{g}=1$ are defined as:
 
-$$
-X_{\mathrm{DB}}^{(\hat{g}=1)} 
-= \bigl\{\, X : b \le f(X) \le b + \varepsilon \,\bigr\},
-$$
+$$X_{\mathrm{DB}}^{(\hat{g}=1)} 
+= \bigl\{\, X : b \le f(X) \le b + \varepsilon \,\bigr\},$$
 
-$$
-X_{\mathrm{DB}}^{(\hat{g}=0)} 
-= \bigl\{\, X : b - \varepsilon \le f(X) < b \,\bigr\},
-$$
+$$X_{\mathrm{DB}}^{(\hat{g}=0)} 
+= \bigl\{\, X : b - \varepsilon \le f(X) < b \,\bigr\},$$
 
 where $f(X)$ is the model prediction function, $b$ is the decision threshold, and $\varepsilon$ is a small tolerance band around the boundary.
 
 Together, these two sets form the full decision-boundary region:
 
-$$
-X_{\mathrm{DB}}^{(\hat{g}=1)} \;\cup\;
+$$X_{\mathrm{DB}}^{(\hat{g}=1)} \;\cup\;
 X_{\mathrm{DB}}^{(\hat{g}=0)}
 \;=\;
-X_{\mathrm{DB}}.
-$$
+X_{\mathrm{DB}}.$$
 
 The choice of $\varepsilon$ depends on the complexity of the decision function $f(X)$ and the geometry of its decision boundary. Increasing $\varepsilon$ guarantees that the decision-boundary set includes at least one counterfactual lying on the opposite side of the decision threshold. However, larger values of $\varepsilon$ lead to a less precise approximation of the true decision surface and therefore produce counterfactuals that may lie farther from the actual boundary than theoretically necessary.
 
-When $f(x_i) < b$, the counterfactual $x_{\mathrm{cf}}$ identified relative to these subsets is expressed as satisfying $$
-f(x_{\mathrm{cf}}) = b - \varepsilon,
-$$ even though it may take any value within the interval $$
-f(x_{\mathrm{cf}}) \in [\, b - \varepsilon,\; b\,)$$. The specific value selected for $f(x_{\mathrm{cf}})$ depends on both:\
+When $f(x_i) < b$, the counterfactual $x_{\mathrm{cf}}$ identified relative to these subsets is expressed as satisfying $$f(x_{\mathrm{cf}}) = b - \varepsilon,$$ even though it may take any value within the interval $$f(x_{\mathrm{cf}}) \in [\, b - \varepsilon,\; b\,)$$. The specific value selected for $f(x_{\mathrm{cf}})$ depends on both:\
 (i) the local curvature of the decision boundary, and\
 (ii) the algorithmic method used to identify the counterfactual.
 
@@ -479,8 +227,7 @@ The local decision boundary $X_{\mathrm{LDB}}^{\,i}$ is defined as the subset of
 
 **Counterfactuals and local decision boundaries**
 
-Once the local decision boundaries have been identified, the counterfactual $x_{\mathrm{cf}}$ for an observation $x_i$ is defined as the nearest point to $x_i$ lying on one of these boundaries. The specific local decision boundary that contains the counterfactual for $x_i$ is denoted as $$
-X_{\mathrm{LDB}}^{\,i}, \qquad x_{\mathrm{cf}} \in X_{\mathrm{LDB}}^{\,i}.$$
+Once the local decision boundaries have been identified, the counterfactual $x_{\mathrm{cf}}$ for an observation $x_i$ is defined as the nearest point to $x_i$ lying on one of these boundaries. The specific local decision boundary that contains the counterfactual for $x_i$ is denoted as $$X_{\mathrm{LDB}}^{\,i}, \qquad x_{\mathrm{cf}} \in X_{\mathrm{LDB}}^{\,i}.$$
 
 A two-dimensional illustration of the local decision boundaries and the nearest counterfactual is shown in @fig-decision-boundary. In this example, the distance between $x_i$ and each candidate point on the local decision boundary is measured using the $\ell_2$ (Euclidean) norm.
 
@@ -550,249 +297,12 @@ Since some of the information is lost when reducing the number of principal comp
 
 Using this introduction, a three-dimensional biplot of the three variable Iris data shown in @fig-plot-3d-Iris is shown in @fig-plot-3d-PCA-Iris below.
 
-```{r 3d-PCA-glm-boundary, echo=TRUE}
-#| label: fig-plot-3d-PCA-Iris
+```{r fig-plot-3d-PCA-Iris}
+#| file: ../../R/counterfactual-explanations/fig-plot-3d-PCA-Iris.R
 #| warning: false
 #| echo: false
-#| fig-alt: |
-#|    3d PCA Iris data
-#| fig-cap: |
-#|    3D PCA Iris data logistic regression model
-#|    
-# ==============================================================
-# 1) Libraries
-# ==============================================================
-
-{
-if (!requireNamespace("plotly", quietly = TRUE)) install.packages("plotly")
-if (!requireNamespace("reshape2", quietly = TRUE)) install.packages("reshape2")
-library(plotly)
-library(reshape2)
-}
-# ==============================================================
-# 2) Prepare iris data
-# ==============================================================
-{
-X <- iris[, 1:3]   # Sepal.Length, Sepal.Width, Petal.Length
-names(X) <- c("x1","x2","x3")
-Y <- as.integer(iris$Species == "versicolor")
-
-df <- data.frame(X, Y)
-
-## split data into test and train
-{
-  set.seed(121)
-  train_idx <- sample(nrow(X), 4/5* nrow(X))
-  train_data <- df[train_idx, ] #train
-  test_data <- df[-train_idx, ] #test: data to be explained
-}
-
-}
-# ==============================================================
-# 3) Logistic regression in original feature space
-# ==============================================================
-{
-  # fit model to train data
-fit <- glm(Y ~ x1 + x2 + x3, data = df, family = binomial())
-b <- coef(fit)
-
-# normal vector in ORIGINAL feature space
-n_orig <- c(b["x1"], b["x2"], b["x3"])
-}
-# ==============================================================
-# 4) PCA on standardised data
-# ==============================================================
-
-{
-  # PCA parameters with train data
-center <- apply(X[train_idx, ], 2, "mean")
-scalev <- apply(X[train_idx, ], 2, "sd")
-x_mean <- colMeans(X[train_idx, ])
-
-svdx <- svd(scale(X[train_idx, ]))
-V3 <- svdx$v[, 1:3]   # PCA loading vectors
-
-# apply to test data
-X.st <- scale(X, center = center, scale = scalev) # [-train_idx, ]
-Y <- Y #[-train_idx]
-
-# PCA scores (data points in PCA space)
-Z <- as.data.frame(X.st %*% V3)
-names(Z) <- c("PC1","PC2","PC3")
-
-
-# ==============================================================
-# NEW: colour points by predicted class instead of true species
-# ==============================================================
-
-#Z$col <- ifelse(Y == 1, "red", "blue")
-
-# Predicted probabilities from logistic regression
-phat <- predict(fit, type = "response", newdata = X)
-
-# Predicted class: 1 = versicolor, 0 = not-versicolor
-pred_class <- ifelse(phat >= 0.5 , 1, 0)
-
-# Create logical colour vector
-Z$col <- ifelse(pred_class == 1, "red", "blue")
-
-# Z$col <- ifelse(pred_class == 1 & Y == 1, "red",
-#           ifelse(pred_class == 0 & Y == 0, "blue",
-#           ifelse(pred_class == 0 & Y == 1, "orange","purple")))
-                       
-# Optional: if you want a legend label for debugging
-# table(True = Y, Predicted = pred_class)
-}
-# ==============================================================
-# 5) BETTER ANCHOR POINT:
-#    Orthogonal projection of the mean X onto the logistic hyperplane
-# ==============================================================
-{
-# signed distance from mean to plane
-dist_to_plane <- (b[1] + sum(n_orig * x_mean)) / sum(n_orig^2)
-
-# shadow of the mean onto the plane
-x0_orig <- x_mean - dist_to_plane * n_orig
-}
-# ==============================================================
-# 6) Transform hyperplane normal and anchor point into PCA space
-# ==============================================================
-{
-# transform normal vector
-n_pca <- as.numeric(t(V3) %*% n_orig)
-
-# transform anchor point into PCA coordinates
-x0_st <- (x0_orig - center) / scalev
-Z0 <- as.numeric(x0_st %*% V3)
-
-PC10 <- Z0[1]
-PC20 <- Z0[2]
-PC30 <- Z0[3]
-}
-# ==============================================================
-# 7) Build PC1 × PC2 grid and solve for PC3 analytically
-# ==============================================================
-{
-PC1_seq <- seq(min(Z$PC1), max(Z$PC1), length.out = 80)
-PC2_seq <- seq(min(Z$PC2), max(Z$PC2), length.out = 80)
-
-grid <- expand.grid(PC1 = PC1_seq, PC2 = PC2_seq)
-
-n1 <- n_pca[1]
-n2 <- n_pca[2]
-n3 <- n_pca[3]
-
-# Analytic PCA-space hyperplane equation:
-# n1*(PC1-PC1_0) + n2*(PC2-PC2_0) + n3*(PC3-PC3_0) = 0
-# Solve for PC3:
-grid$PC3 <- PC30 - (n1*(grid$PC1 - PC10) + n2*(grid$PC2 - PC20)) / n3
-
-# reshape into matrix for add_surface()
-surf_mat <- acast(grid, PC2 ~ PC1, value.var = "PC3")
-
-# PCA bounding box
-PC1_rng <- range(Z$PC1)
-PC2_rng <- range(Z$PC2)
-PC3_rng <- range(Z$PC3*1.5)
-
-}
-# ==============================================================
-# 8) Intersection curve: hyperplane ∩ (PC3 = 0) plane
-# ==============================================================
-{
-# PC1 range where PC2 is valid
-PC1_line <- seq(min(Z$PC1), max(Z$PC1), length.out = 200)
-
-# Compute PC2 on the intersection line
-PC2_line <- PC20 + (n3*PC30 - n1*(PC1_line - PC10)) / n2
-
-# Keep only values within PCA bounding box
-valid <- PC2_line >= min(Z$PC2) & PC2_line <= max(Z$PC2)
-
-PC1_line <- PC1_line[valid]
-PC2_line <- PC2_line[valid]
-PC3_line <- rep(0, length(PC1_line))
-}
-
-# ==============================================================
-# 9) Build PCA biplot with analytic hyperplane
-# ==============================================================
-{
-#Z <- Z[-train_idx, ]
-  
-p <- plot_ly()
-# PCA data points
-p <- p |> add_markers(
-  data = Z,
-  x = ~PC1, y = ~PC2, z = ~PC3,
-  marker = list(size = 5, color = Z$col, opacity = 0.8),
-  showlegend = FALSE
-)
-
-# PCA variable axes
-vars <- colnames(iris[, 1:3])
-for (i in 1:3) {
-  p <- p |> add_trace(
-    x = c(0, V3[i,1]),
-    y = c(0, V3[i,2]),
-    z = c(0, V3[i,3]),
-    type = "scatter3d",
-    mode = "lines+text",
-    text = c("", vars[i]),
-    textposition = "top center",
-    line = list(color = "#5E88FC", width = 5, dash = "dashed"),
-    marker = list(color = 0),
-    showlegend = FALSE
-  )
-}
-
-# Add smooth hyperplane surface
-p <- p |> add_surface(
-  x = PC1_seq,
-  y = PC2_seq,
-  z = surf_mat,
-  opacity = 0.35,
-  showscale = FALSE,
-  colorscale = list(c(0, "green"), c(1, "green")),
-  name = "Decision Hyperplane",
-  showlegend = FALSE
-)
-
-# Layout
-p <- p |> layout(
-  title = "",
-  scene = list(
-    xaxis = list(title="PC1", range=PC1_rng),
-    yaxis = list(title="PC2", range=PC2_rng),
-    zaxis = list(title="PC3", range=PC3_rng),
-    camera = list(eye = list(x = 6.4, y = 6.4, z = 6.9)),
-    aspectmode = "manual",
-    aspectratio = list(
-      x = diff(PC1_rng),
-      y = diff(PC2_rng),
-      z = diff(PC3_rng)
-    )
-  )
-  
-)
-
-# Add the intersection curve to the plot
-p <- p |> add_trace(
-  x = PC1_line,
-  y = PC2_line,
-  z = PC3_line,
-  type = "scatter3d",
-  mode = "lines",
-  line = list(color = "black", width = 6),
-  name = "Hyperplane ∩ PC3=0",
-  showlegend = FALSE
-)
-
-}
-
-p
-
-# htmlwidgets::saveWidget(p, "plot3d.html", selfcontained = TRUE)
+#| fig-alt: "3d PCA Iris data"
+#| fig-cap: "3D PCA Iris data logistic regression model"
 ```
 
 Here the x, y and z-axes now refer to the three principal components. The original variable axes Sepal.Length, Sepal.Width and Petal.Length are decomposed into three orto-normal vectors. The green decision boundary still separates the two prediction classes, indicated by red and blue data points.
@@ -870,27 +380,27 @@ The biplot provides a two-dimensional linear approximation of the multivariate d
 
 The interaction between variable axes, data points, decision boundaries, and counterfactual distances provides interpretable insight into model behaviour. Even for complex or black-box models, the biplot clarifies:
 
--   which variables drive local decisions and how the model responds to changes in feature values
+- which variables drive local decisions and how the model responds to changes in feature values
 
--   if the data is reliable and does not cause any distortions in the model fititing process.
+- if the data is reliable and does not cause any distortions in the model fititing process.
 
--   the underlying model design, how this impacts the shape of the decision boundary and whether it is suitable given the distribution of the data and prediction classes.
+- the underlying model design, how this impacts the shape of the decision boundary and whether it is suitable given the distribution of the data and prediction classes.
 
 This visual synthesis offers meaningful algorithmic transparency, enabling deeper understanding of how predictions are formed. More specifically, interpreting the data, variables and decision boundary on the biplot helps with the following:
 
 **Biplot Structure and Multivariate Representation**
 
--   Sampling grid points directly from the biplot surface produces values that approximate the multivariate distribution of the original dataset.
+- Sampling grid points directly from the biplot surface produces values that approximate the multivariate distribution of the original dataset.
 
--   The grip points also allow the identification of prediction values that approximate the decision boundary value (0.5 in this case). These grid points then create contour lines that approximate the distribution
+- The grip points also allow the identification of prediction values that approximate the decision boundary value (0.5 in this case). These grid points then create contour lines that approximate the distribution
 
 As a result, the approximated decision boundaru and movements required to reach a counterfactual values naturally reflect the underlying distributional structure, ensuring that the counterfactuals represent plausible and data-consistent changes.
 
 **Variable Axes and Directional Sensitivity**
 
--   Movement along a variable axis increases or decreases that variable’s projected value.
+- Movement along a variable axis increases or decreases that variable’s projected value.
 
--   Movement orthogonal to a variable axis produces little or no change in that variable.
+- Movement orthogonal to a variable axis produces little or no change in that variable.
 
 Variables whose axes are perpendicular to the local decision boundary must undergo larger changes for a classification shift, making them more influential. Variables with axes parallel to the boundary require smaller adjustments and contribute less to the local classification decision.
 
@@ -898,33 +408,24 @@ The Variable-axis structure also highlights redundant or correlated variables, i
 
 In the Iris example, the Sepal.Width variable is almost perpendicular to the decision boundary. Therefore, it is expected to contribute the most to the classification of the data points. This variable also increases away from the decision boudary. Therefore, a reduction in the Sepal.Width will increase the probability of the data point being classified in class 1 (as a red data point). This is consistent with the summary statistics of the GLM model shown below.
 
-```{r 3d-glm-fit, echo=TRUE}
-# --- 1) Prepare data ---------------------------------------------------
-dat <- iris
-dat$Y <- as.integer(dat$Species == "versicolor")
-dat <- dat[, c("Petal.Length","Sepal.Width","Sepal.Length", "Y")]
-
-dat[,c(1,2)] <- scale(dat[,c(1,2)], T, T)
-# --- 2) Fit logistic regression ---------------------------------------
-
-fit <- glm(Y ~ Petal.Length + Sepal.Width + Sepal.Length, data = dat, family = binomial())
-
-summary(fit)
+```{r glm-3d-fit}
+#| file: ../../R/counterfactual-explanations/glm-3d-fit.R
+#| echo: true
 ```
 
 **Outliers, OOD Detection, and Data Quality**
 
--   Points far from the biplot centre or aligned unusually along variable axes may represent outliers or out-of-distribution (OOD) samples.
+- Points far from the biplot centre or aligned unusually along variable axes may represent outliers or out-of-distribution (OOD) samples.
 
--   Outlier patterns along specific variable directions can help detect data issues or model weaknesses.
+- Outlier patterns along specific variable directions can help detect data issues or model weaknesses.
 
 Removing OOD points prior to model fitting can improve overall predictive accuracy and stability.
 
 **Decision Boundary Shape and Counterfactual Distances**
 
--   Short average distances between data points and boundaries may indicate a model that is highly sensitive to small input perturbations.
+- Short average distances between data points and boundaries may indicate a model that is highly sensitive to small input perturbations.
 
--   Highly convoluted boundaries or boundary regions with no training data, suggesting the model is memorising rather than generalising.
+- Highly convoluted boundaries or boundary regions with no training data, suggesting the model is memorising rather than generalising.
 
 The biplot reveals the shape and complexity of local decision boundaries, providing insight into the model’s decision surface, and may signal overfitting, poor generalisation, or vulnerability to adversarial attacks.
 

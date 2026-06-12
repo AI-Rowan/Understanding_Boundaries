@@ -87,12 +87,12 @@ set_glm_data <- function(model_use, data_use, cutoff = 0.5, target_class = 2)
   
   str(data2)
   model_glm <- glm(formula_data, data = data2, family = binomial(link = "logit"))
+  #model_glm <- glm(class ~ Sepal.Length + Petal.Length, data = data2, family = binomial(link = "logit"))
   model_use <- model_glm
   summary(model_use)
   
   # calc data
-  data2 <- (set_glm_data(model_use, data2, cutoff = 0.5 ,target_class = tdp_class))$data_use[,c(1,2,3,9)]
-  
+  data2 <- (set_glm_data(model_use, data2, cutoff = 0.5 ,target_class = tdp_class))$data_use[,c(1,2,3,5,9)]
   ##### compare
   #data2 <- train_data_all[,c(1,2,3)]
   
@@ -185,8 +185,13 @@ par(mfrow = c(1, 2))
   a[p] <- a[p] + B[1]/B[1+p]
   
   plot(x=data2[,1],y=data2[,2]-xp, # variable 1 and 2; adjust for xp
-       col = data2$pred_col, pch = 16, #xlim = c(-4,4), ylim = c(-4,4), 
-       xlab = "Sepal Length", ylab = "", main = "B) Adjusted boundary",
+       #col = data2$pred_col, pch = 16, #xlim = c(-4,4), ylim = c(-4,4), 
+       col = if_else(data2$pred_use == 1,"red","blue"),  pch = 16,
+       #col = if_else(data2$class == 1,"red","blue"),  pch = 16,
+       
+       #xlab = "Sepal Length", ylab = "", main = "B) Adjusted boundary",
+       xlab = "Sepal Length", ylab = "Petal Length", main = "GLM Decision boundary",
+       
        asp = T, cex = 0.75,
        ylim = c(-4,3)
        )

@@ -136,10 +136,13 @@ site. Layout:
     references here. (`harvard-stellenbosch-university.csl` is kept at root as
     an available alternative citation style; override `csl:` in a document's
     own frontmatter only if a specific piece needs different formatting.)
-- **`R/`** — supporting analysis/exploration scripts that underpin articles
-  (kept separate from the articles themselves so the prose stays the focus).
-- **`reference-materials/`** — source material for writing: the PhD thesis PDF
-  and slide decks.
+- **`R/`** — analysis/sandbox scripts that underpin articles, organised in
+  subfolders mirroring the `posts/` slug (e.g. `R/counterfactual-explanations/`).
+  One file per chunk, named after the chunk label. Develop and test code here
+  first; reference it from Quarto via `#| file:` (preferred) or `source()` —
+  see section 6.
+- **`reference-materials/`** — source material for writing: the PhD thesis PDF,
+  slide decks, and `referencing-guide.md` (conventions for papers and scripts).
 - **`archive/`** — superseded drafts, duplicated/unused files, and earlier
   exploratory scripts (`archive/drafts/`, `archive/old/`), preserved but out
   of the way of active work.
@@ -152,4 +155,70 @@ subfolder; cite into the shared `export.bib`.
 
 Render/preview the site with `quarto render` or `quarto preview` from the
 project root (do not commit the generated `_site/` or `*_files/` output —
-Quarto regenerates these).
+Quarto regenerates these). `quarto` is not on PATH in this environment; the
+RStudio-bundled binary is at
+`C:\Program Files\RStudio\resources\app\bin\quarto\bin\quarto.exe`.
+
+**Gotcha — the project-level render list.** `_quarto.yml` restricts which
+`.qmd` files Quarto builds as part of the site:
+```yaml
+project:
+  render:
+    - "*.qmd"
+    - "posts/**"
+    - "!archive/**"
+```
+This exists because Quarto website projects otherwise render *every* `.qmd`
+found recursively — including drafts in `archive/` that may reference
+packages that aren't installed (this broke the first render: `archive/drafts/
+hello example.qmd` requires `palmerpenguins`). **If you add a new top-level
+folder containing `.qmd` files that should (or shouldn't) be part of the
+site, update this list accordingly.**
+
+---
+
+## 6. Referencing papers and scripts
+
+Full details are in [`reference-materials/referencing-guide.md`](reference-materials/referencing-guide.md).
+Summary:
+
+### Journal articles
+- **PDFs** → `reference-materials/papers/author-year-slug.pdf` (gitignored, local only)
+- **Citations** → `export.bib` (project root, shared by all articles, committed)
+- Cite in any article with `[@citekey]`; no per-article `.bib` file needed
+
+### R sandbox scripts
+- **Location** → `R/<article-slug>/script.R` (mirrors `posts/` structure)
+- **New ideas not yet tied to any article** → `R/In-development/` (free experimentation;
+  move to a slug subfolder when an article adopts the script)
+- **Develop and test** in the R script first; only reference from Quarto once working
+- **Preferred: `#| file:`** — one R script per chunk, named after the chunk
+  label. Reference with `#| file: ../../R/<slug>/chunk-label.R` in the chunk
+  header. Code lives in one place; the article references it.
+- **Alternative: `source()`** — for silent setup/computation where the code
+  itself does not need to appear in the article
+- **Avoid: `knitr::read_chunk()`** — broken in Quarto 1.4+; empty labeled
+  chunks no longer pick up registered code
+- Path from article to script: `../../R/<slug>/script.R`
+
+---
+
+## 7. Version control
+
+The project is a git repo connected to the public GitHub repo
+**`AI-Rowan/Understanding_Boundaries`** (https://github.com/AI-Rowan/Understanding_Boundaries),
+tracking branch `main`. `gh` is already authenticated as `AI-Rowan` in this
+environment.
+
+`.gitignore` conventions — what's excluded and why:
+- **`reference-materials/`** (thesis PDF + slide decks) — kept local-only;
+  the repo is public and these aren't intended for publication alongside the
+  articles. If that changes, remove this line.
+- **`.Rproj.user/`, `.Rhistory`** — RStudio/IDE local state.
+- **`_site/`, `.quarto/`** — regenerated build output and transient cache;
+  Quarto recreates these on every render.
+- **`_freeze/` is *not* ignored — it is committed.** This is deliberate
+  (paired with `execute: freeze: auto` in `_quarto.yml`): committing the
+  execution cache lets the site be rebuilt — e.g. via GitHub Pages/Actions —
+  without R or the `boundarylogic` package installed, and avoids re-running
+  model fits on every render.
